@@ -11,24 +11,25 @@ from functools import lru_cache
 from fastapi import Depends, FastAPI
 from pydantic import BaseModel, Field, field_validator
 
-from .store import LeaderboardStore
+from .store import WINDOW_DAYS, LeaderboardStore
 
 MAX_SCORE = 1000  # sanity bound; the client is trusted otherwise
+TOP_N = 10
 
 app = FastAPI(title="Pong Leaderboard")
 
 
 class ScoreIn(BaseModel):
+    # Length limits apply to the cleaned name (see clean_player, which runs first).
     player: str = Field(min_length=1, max_length=20)
     score: int = Field(ge=0, le=MAX_SCORE)
 
-    @field_validator("player")
+    @field_validator("player", mode="before")
     @classmethod
-    def clean_player(cls, v: str) -> str:
-        v = " ".join(v.split())
-        if not v:
-            raise ValueError("player name must not be blank")
-        return v
+    def clean_player(cls, v):
+        # Collapse runs of whitespace before the length check, so "Ada    Lovelace"
+        # is judged as "Ada Lovelace". Non-strings fall through to the str type check.
+        return " ".join(v.split()) if isinstance(v, str) else v
 
 
 @lru_cache
@@ -38,7 +39,8 @@ def get_store() -> LeaderboardStore:
 
 @app.get("/api/leaderboard")
 def leaderboard(store: LeaderboardStore = Depends(get_store)):
-    return {"window_days": 7, "scores": [e.to_dict() for e in store.top_scores(limit=10, days=7)]}
+    scores = store.top_scores(limit=TOP_N, days=WINDOW_DAYS)
+    return {"window_days": WINDOW_DAYS, "scores": [e.to_dict() for e in scores]}
 
 
 @app.post("/api/scores", status_code=201)
