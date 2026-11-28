@@ -91,29 +91,40 @@ class LeaderboardStore:
 
 
 def create_table(dynamodb=None, name: str | None = None):
-    """Create the leaderboard table (idempotent-ish helper for local/dev setup)."""
+    """Create the leaderboard table and enable TTL. Safe to re-run.
+
+    If the table already exists it is reused as-is (its key schema is not
+    checked), and TTL is only turned on if it isn't already.
+    """
     dynamodb = dynamodb or dynamodb_resource()
     name = name or os.environ.get("LEADERBOARD_TABLE", DEFAULT_TABLE)
-    table = dynamodb.create_table(
-        TableName=name,
-        KeySchema=[
-            {"AttributeName": "pk", "KeyType": "HASH"},
-            {"AttributeName": "sk", "KeyType": "RANGE"},
-        ],
-        AttributeDefinitions=[
-            {"AttributeName": "pk", "AttributeType": "S"},
-            {"AttributeName": "sk", "AttributeType": "S"},
-        ],
-        BillingMode="PAY_PER_REQUEST",
-    )
+    client = dynamodb.meta.client
+    try:
+        table = dynamodb.create_table(
+            TableName=name,
+            KeySchema=[
+                {"AttributeName": "pk", "KeyType": "HASH"},
+                {"AttributeName": "sk", "KeyType": "RANGE"},
+            ],
+            AttributeDefinitions=[
+                {"AttributeName": "pk", "AttributeType": "S"},
+                {"AttributeName": "sk", "AttributeType": "S"},
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
+    except client.exceptions.ResourceInUseException:
+        table = dynamodb.Table(name)
     table.wait_until_exists()
-    dynamodb.meta.client.update_time_to_live(
-        TableName=name,
-        TimeToLiveSpecification={"Enabled": True, "AttributeName": "expires_at"},
-    )
+
+    ttl = client.describe_time_to_live(TableName=name)["TimeToLiveDescription"]
+    if ttl.get("TimeToLiveStatus") not in ("ENABLED", "ENABLING"):
+        client.update_time_to_live(
+            TableName=name,
+            TimeToLiveSpecification={"Enabled": True, "AttributeName": "expires_at"},
+        )
     return table
 
 
 if __name__ == "__main__":
     t = create_table()
-    print(f"Created table {t.name}")
+    print(f"Table {t.name} is ready")
