@@ -65,6 +65,10 @@ AWS credentials and region come from the standard boto3 chain (`AWS_PROFILE`, `A
 
 ## Known limitations
 
-Scores are reported by the client, so a determined player could post a fake one. The API
-bounds-checks the value, but the brief didn't call for anti-cheat measures such as
-server-side game verification or signed sessions.
+- **Scores are reported by the client,** so a determined player could post a fake one. The API
+  bounds-checks the value, but the brief didn't call for anti-cheat measures such as
+  server-side game verification or signed sessions.
+- **No CORS configuration.** In dev the Vite proxy puts the UI and API on one origin. If you
+  deploy them on different domains, add FastAPI's `CORSMiddleware`.
+- **The leaderboard only refreshes** on page load and after you save a score.
+- **The React components have no automated tests.** The game engine and the backend do.
