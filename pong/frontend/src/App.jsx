@@ -3,11 +3,28 @@ import PongGame from "./PongGame.jsx";
 import Leaderboard from "./Leaderboard.jsx";
 import { fetchLeaderboard, submitScore } from "./api.js";
 
+// localStorage can throw (blocked storage, some private modes); remembering the name is optional.
+const NAME_KEY = "pong-name";
+function loadName() {
+  try {
+    return localStorage.getItem(NAME_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+function rememberName(name) {
+  try {
+    localStorage.setItem(NAME_KEY, name);
+  } catch {
+    /* ignore */
+  }
+}
+
 export default function App() {
   const [phase, setPhase] = useState("menu"); // menu | playing | over
   const [gameId, setGameId] = useState(0);
   const [finalScore, setFinalScore] = useState(0);
-  const [name, setName] = useState(() => localStorage.getItem("pong-name") ?? "");
+  const [name, setName] = useState(loadName);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(null);
   const [scores, setScores] = useState(null);
@@ -40,7 +57,7 @@ export default function App() {
     setSaving(true);
     setSaveError(null);
     try {
-      localStorage.setItem("pong-name", player);
+      rememberName(player);
       setSaved(await submitScore(player, finalScore));
       refresh();
     } catch (err) {
