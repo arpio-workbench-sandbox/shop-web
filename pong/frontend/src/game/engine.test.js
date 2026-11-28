@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createGame, step, serve, WIDTH, HEIGHT, PADDLE_H, PADDLE_MARGIN, PADDLE_W, BALL_R,
-  BALL_START_SPEED, LIVES,
+  BALL_START_SPEED, BALL_MAX_SPEED, LIVES,
 } from "./engine.js";
 
 const fixed = () => 0.5; // deterministic serve straight across
@@ -32,6 +32,49 @@ test("player paddle returns the ball and speeds it up", () => {
   const n = step(g, 0.02, { targetY: 200 + PADDLE_H / 2 }, fixed);
   assert.ok(n.ball.vx > 0, "ball should head back right");
   assert.ok(Math.hypot(n.ball.vx, n.ball.vy) > 400);
+});
+
+test("a max-speed ball cannot tunnel through a paddle on a slow (30fps) frame", () => {
+  // Regression: collision used to test only the ball's end position, so a ball moving
+  // ~37px per frame skipped over the paddle's 20px hit zone about half the time.
+  const face = PADDLE_MARGIN + PADDLE_W;
+  const centre = 200 + PADDLE_H / 2;
+  for (let offset = 0; offset < 40; offset++) {
+    const g = {
+      ...createGame(fixed),
+      playerY: 200,
+      ball: { x: face + BALL_R + 2 + offset, y: centre, vx: -BALL_MAX_SPEED, vy: 0 },
+    };
+    let s = g;
+    for (let i = 0; i < 3 && s.ball.vx < 0; i++) s = step(s, 1 / 30, { targetY: centre }, fixed);
+    assert.equal(s.cpuScore, 0, `ball tunnelled through the paddle (start offset ${offset}px)`);
+    assert.ok(s.ball.vx > 0, "ball should be returned");
+  }
+});
+
+test("a fast ball that crosses the CPU paddle face is returned at the crossing height", () => {
+  const face = WIDTH - PADDLE_MARGIN - PADDLE_W;
+  // Starts above the paddle and descends into it while crossing the face.
+  const g = {
+    ...createGame(fixed),
+    cpuY: 300,
+    ball: { x: face - BALL_R - 10, y: 300, vx: 1000, vy: 300 },
+  };
+  const n = step(g, 1 / 30, {}, fixed);
+  assert.ok(n.ball.vx < 0, "CPU should return the ball");
+  assert.equal(n.ball.x, face - BALL_R);
+});
+
+test("a ball that passes the paddle end is still missed", () => {
+  const face = PADDLE_MARGIN + PADDLE_W;
+  const g = {
+    ...createGame(fixed),
+    playerY: 0,
+    ball: { x: face + BALL_R + 5, y: HEIGHT - 20, vx: -BALL_MAX_SPEED, vy: 0 },
+  };
+  let s = g;
+  for (let i = 0; i < 5 && s.cpuScore === 0; i++) s = step(s, 1 / 30, { targetY: 0 }, fixed);
+  assert.equal(s.cpuScore, 1);
 });
 
 test("missing the ball gives the CPU a point; LIVES misses end the game", () => {
