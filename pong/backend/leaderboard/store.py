@@ -116,6 +116,9 @@ def create_table(dynamodb=None, name: str | None = None):
         table = dynamodb.Table(name)
     table.wait_until_exists()
 
+    # Turn on TTL so DynamoDB deletes scores once expires_at passes. Check first:
+    # update_time_to_live raises a ValidationException if TTL is already enabled,
+    # which would make re-running this setup fail.
     ttl = client.describe_time_to_live(TableName=name)["TimeToLiveDescription"]
     if ttl.get("TimeToLiveStatus") not in ("ENABLED", "ENABLING"):
         client.update_time_to_live(
