@@ -10,6 +10,10 @@ Because the sort key starts with the timestamp, "scores from the past N days"
 is a single key-condition query (sk >= cutoff). The query results are ranked by
 score in the application. TTL removes items a day after they leave the window,
 so the partition holds only about a week of games.
+
+The table itself (keys, TTL, encryption) is defined in pong/infra/template.yaml and
+created by CloudFormation; this module only reads and writes it. For local dev,
+pong/backend/scripts/local_table.py creates a matching table from that template.
 """
 
 from __future__ import annotations
@@ -26,7 +30,6 @@ from boto3.dynamodb.conditions import Key
 PARTITION = "SCORES"
 WINDOW_DAYS = 7
 TTL_DAYS = WINDOW_DAYS + 1
-DEFAULT_TABLE = "PongLeaderboard"
 
 
 @dataclass(frozen=True)
@@ -55,7 +58,11 @@ class LeaderboardStore:
 
     @classmethod
     def from_env(cls) -> "LeaderboardStore":
-        name = os.environ.get("LEADERBOARD_TABLE", DEFAULT_TABLE)
+        # Required, with no default: in AWS, CloudFormation sets it to the generated table name.
+        # Guessing a name could silently point the API at some other table.
+        name = os.environ.get("LEADERBOARD_TABLE")
+        if not name:
+            raise RuntimeError("LEADERBOARD_TABLE is not set; it must name the leaderboard table")
         return cls(dynamodb_resource().Table(name))
 
     def add_score(self, player: str, score: int) -> ScoreEntry:
@@ -89,45 +96,3 @@ class LeaderboardStore:
         entries.sort(key=lambda e: (-e.score, e.created_at))
         return entries[:limit]
 
-
-def create_table(dynamodb=None, name: str | None = None):
-    """Create the leaderboard table and enable TTL. Safe to re-run.
-
-    If the table already exists it is reused as-is (its key schema is not
-    checked), and TTL is only turned on if it isn't already.
-    """
-    dynamodb = dynamodb or dynamodb_resource()
-    name = name or os.environ.get("LEADERBOARD_TABLE", DEFAULT_TABLE)
-    client = dynamodb.meta.client
-    try:
-        table = dynamodb.create_table(
-            TableName=name,
-            KeySchema=[
-                {"AttributeName": "pk", "KeyType": "HASH"},
-                {"AttributeName": "sk", "KeyType": "RANGE"},
-            ],
-            AttributeDefinitions=[
-                {"AttributeName": "pk", "AttributeType": "S"},
-                {"AttributeName": "sk", "AttributeType": "S"},
-            ],
-            BillingMode="PAY_PER_REQUEST",
-        )
-    except client.exceptions.ResourceInUseException:
-        table = dynamodb.Table(name)
-    table.wait_until_exists()
-
-    # Turn on TTL so DynamoDB deletes scores once expires_at passes. Check first:
-    # update_time_to_live raises a ValidationException if TTL is already enabled,
-    # which would make re-running this setup fail.
-    ttl = client.describe_time_to_live(TableName=name)["TimeToLiveDescription"]
-    if ttl.get("TimeToLiveStatus") not in ("ENABLED", "ENABLING"):
-        client.update_time_to_live(
-            TableName=name,
-            TimeToLiveSpecification={"Enabled": True, "AttributeName": "expires_at"},
-        )
-    return table
-
-
-if __name__ == "__main__":
-    t = create_table()
-    print(f"Table {t.name} is ready")

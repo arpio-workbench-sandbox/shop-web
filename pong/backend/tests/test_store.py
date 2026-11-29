@@ -1,8 +1,8 @@
 from datetime import datetime, timedelta, timezone
 
-import boto3
+import pytest
 
-from leaderboard.store import LeaderboardStore, create_table
+from leaderboard.store import LeaderboardStore
 
 
 class Clock:
@@ -71,10 +71,12 @@ def test_paginates_through_large_windows(table):
     assert [e.score for e in top] == [49] * 6 + [48] * 4
 
 
-def test_create_table_is_safe_to_rerun(table):
-    LeaderboardStore(table, now=Clock(NOW)).add_score("keep", 3)
-    again = create_table(boto3.resource("dynamodb"), table.name)
-    assert again.name == table.name
-    assert [i["player"] for i in again.scan()["Items"]] == ["keep"]
-    ttl = boto3.client("dynamodb").describe_time_to_live(TableName=table.name)
-    assert ttl["TimeToLiveDescription"]["TimeToLiveStatus"] == "ENABLED"
+def test_from_env_uses_leaderboard_table(table, monkeypatch):
+    monkeypatch.setenv("LEADERBOARD_TABLE", table.name)
+    assert LeaderboardStore.from_env().table.name == table.name
+
+
+def test_from_env_refuses_to_guess_a_table_name(monkeypatch):
+    monkeypatch.delenv("LEADERBOARD_TABLE", raising=False)
+    with pytest.raises(RuntimeError, match="LEADERBOARD_TABLE"):
+        LeaderboardStore.from_env()

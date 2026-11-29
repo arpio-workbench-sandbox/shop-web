@@ -7,7 +7,7 @@ from moto import mock_aws
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from leaderboard.store import create_table  # noqa: E402
+from scripts.local_table import create_local_table  # noqa: E402
 
 
 @pytest.fixture
@@ -19,4 +19,5 @@ def table(monkeypatch):
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
     monkeypatch.delenv("DYNAMODB_ENDPOINT_URL", raising=False)
     with mock_aws():
-        yield create_table(boto3.resource("dynamodb"), "TestLeaderboard")
+        # Same schema as production: create_local_table reads it from the CloudFormation template.
+        yield create_local_table(boto3.resource("dynamodb"), "TestLeaderboard")
