@@ -1,0 +1,21 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #05070d; color: #e8ecf4; }
+body { margin: 0; }
+main { max-width: 1200px; margin: 0 auto; padding: 24px; }
+h1 { font-family: monospace; letter-spacing: 0.4em; margin: 0 0 16px; }
+.layout { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.court { width: min(800px, 100%); aspect-ratio: 8 / 5; border: 2px solid #334; border-radius: 6px; cursor: none; display: block; touch-action: none; /* finger drags move the paddle, not the page */ }
+.hint { color: #8a93a6; font-size: 0.9em; }
+.panel { width: min(800px, 100%); aspect-ratio: 8 / 5; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; border: 2px solid #334; border-radius: 6px; background: #0b0f19; box-sizing: border-box; padding: 24px; text-align: center; }
+.panel form { display: flex; gap: 8px; }
+button, input { font: inherit; padding: 8px 14px; border-radius: 4px; border: 1px solid #445; background: #151b2b; color: inherit; }
+button { cursor: pointer; background: #2b4acb; border-color: #2b4acb; }
+button:disabled { opacity: 0.5; cursor: default; }
+.leaderboard { min-width: 260px; flex: 1; background: #0b0f19; border: 2px solid #334; border-radius: 6px; padding: 16px 20px; }
+.leaderboard h2 { margin-top: 0; font-size: 1.1em; }
+.leaderboard ol { padding-left: 1.6em; margin: 0; }
+.leaderboard li { padding: 4px 0; }
+.leaderboard li > span { display: inline-flex; }
+.leaderboard .name { width: calc(100% - 4em); overflow: hidden; text-overflow: ellipsis; }
+.leaderboard .score { font-family: monospace; font-weight: bold; }
+.leaderboard li.mine { color: #7ee2a8; }
+.error { color: #ff7a7a; }
